@@ -74,6 +74,43 @@ public class ChatServisi
         }
     }
 
+    /// <summary>
+    /// Bilgisayarda indirilmiş modellerin adlarını getirir (GET /api/tags).
+    /// Arayüzdeki model seçimi bu listeyle doldurulur.
+    /// </summary>
+    public async Task<List<string>> ModelleriGetirAsync(CancellationToken iptal = default)
+    {
+        using var zamanAsimi = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        using var birlesik = CancellationTokenSource.CreateLinkedTokenSource(iptal, zamanAsimi.Token);
+        try
+        {
+            var cevap = await _http.GetFromJsonAsync<OllamaModelListesi>(
+                new Uri(_adres, "api/tags"), JsonAyarlari, birlesik.Token);
+
+            return cevap?.Models?
+                .Select(m => m.Name)
+                .Where(ad => !string.IsNullOrWhiteSpace(ad))
+                .OrderBy(ad => ad, StringComparer.OrdinalIgnoreCase)
+                .ToList() ?? new List<string>();
+        }
+        catch (OperationCanceledException) when (iptal.IsCancellationRequested)
+        {
+            throw new ChatHatasi(ChatHataTuru.IptalEdildi, "İstek iptal edildi.");
+        }
+        catch (OperationCanceledException ex)
+        {
+            throw new ChatHatasi(ChatHataTuru.ZamanAsimi, "Model listesi alınırken zaman aşımı oluştu.", ex);
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new ChatHatasi(ChatHataTuru.BaglantiYok, $"Ollama'ya ulaşılamadı ({Adres}).", ex);
+        }
+        catch (JsonException ex)
+        {
+            throw new ChatHatasi(ChatHataTuru.ServisHatasi, "Model listesi anlaşılamadı.", ex);
+        }
+    }
+
     /// <summary>Bağlamı Ollama'nın /api/chat uç noktasına POST eder.</summary>
     private async Task<string> IstekGonderAsync(List<Mesaj> baglam, CancellationToken iptal)
     {
@@ -187,5 +224,15 @@ public class ChatServisi
         public bool Done { get; set; }
         public long? TotalDuration { get; set; }
         public string? Error { get; set; }
+    }
+
+    private class OllamaModelListesi
+    {
+        public List<OllamaModelBilgisi>? Models { get; set; }
+    }
+
+    private class OllamaModelBilgisi
+    {
+        public string Name { get; set; } = "";
     }
 }

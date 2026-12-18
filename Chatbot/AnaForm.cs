@@ -15,6 +15,12 @@ public partial class AnaForm : Form
     private CancellationTokenSource? _iptal;
     private readonly Stopwatch _beklemeSuresi = new();
 
+    // Rol listesinde son seçili gerçek eleman (Özel talimat penceresinde Vazgeç'e basılırsa geri dönülür).
+    private int _oncekiRolIndeksi;
+    private string _ozelTalimat = "";
+    // Kod içinden ComboBox doldurulurken SelectedIndexChanged olaylarını yok saymak için.
+    private bool _kodlaDegisiyor;
+
     public AnaForm(string[] argumanlar)
     {
         InitializeComponent();
@@ -24,8 +30,19 @@ public partial class AnaForm : Form
             adres: ArgumanDegeri(argumanlar, "--api"),
             model: ArgumanDegeri(argumanlar, "--model"));
 
-        modelLabel.Text = $"Model: {_servis.Model}  ·  {_servis.Adres}";
+        modelLabel.Text = $"Ollama: {_servis.Adres}";
         sohbetPaneli.ClientSizeChanged += (_, _) => BalonlariYerlestir();
+
+        // Rol listesi: hazır roller + "Özel talimat…". Varsayılan: Genel asistan.
+        _kodlaDegisiyor = true;
+        foreach (var rol in BotRolu.HazirRoller) rolComboBox.Items.Add(rol);
+        rolComboBox.Items.Add(BotRolu.OzelRolAdi);
+        rolComboBox.SelectedIndex = 0;
+        _kodlaDegisiyor = false;
+        _servis.Gecmis.SistemTalimati = BotRolu.GenelAsistan.Talimat;
+
+        modelComboBox.Items.Add(_servis.Model);
+        modelComboBox.SelectedIndex = 0;
     }
 
     private static string? ArgumanDegeri(string[] argumanlar, string ad)
@@ -34,12 +51,153 @@ public partial class AnaForm : Form
         return i >= 0 && i + 1 < argumanlar.Length ? argumanlar[i + 1] : null;
     }
 
-    private void AnaForm_Shown(object? sender, EventArgs e)
+    private async void AnaForm_Shown(object? sender, EventArgs e)
     {
-        // Karşılama balonu yalnızca ekranda görünür; geçmişe eklenmez, modele gönderilmez.
+        KarsilamaBalonuEkle();
+        mesajTextBox.Focus();
+        await ModelleriYukleAsync();
+    }
+
+    /// <summary>Karşılama balonu yalnızca ekranda görünür; geçmişe eklenmez, modele gönderilmez.</summary>
+    private void KarsilamaBalonuEkle() =>
         BalonEkle(new MesajBalonu(MesajRolu.Asistan,
-            "Merhaba! Ben bilgisayarınızda çalışan yerel bir dil modeliyim. Bana bir şey sorabilirsiniz.",
+            "Merhaba! Ben bilgisayarınızda çalışan yerel bir dil modeliyim. Bana bir şey sorabilirsiniz. " +
+            "Üstteki menüden modeli ve rolümü değiştirebilir, /temizle yazarak sohbeti sıfırlayabilirsiniz.",
             DateTime.Now));
+
+    // ---------------- Model seçimi ----------------
+
+    /// <summary>Ollama'daki indirilmiş modelleri listeye doldurur.</summary>
+    private async Task ModelleriYukleAsync()
+    {
+        yenileButton.Enabled = false;
+        durumLabel.Text = "Model listesi alınıyor…";
+        try
+        {
+            List<string> modeller = await _servis.ModelleriGetirAsync();
+            if (modeller.Count == 0)
+            {
+                durumLabel.Text = $"Ollama'da indirilmiş model yok. İndirmek için: ollama pull {ChatServisi.VarsayilanModel}";
+                return;
+            }
+
+            // Seçili model listede yoksa ilk modele geç.
+            if (!modeller.Contains(_servis.Model)) _servis.Model = modeller[0];
+
+            _kodlaDegisiyor = true;
+            modelComboBox.Items.Clear();
+            foreach (var ad in modeller) modelComboBox.Items.Add(ad);
+            modelComboBox.SelectedItem = _servis.Model;
+            _kodlaDegisiyor = false;
+
+            durumLabel.Text = $"Hazır  ·  {modeller.Count} model bulundu";
+        }
+        catch (ChatHatasi h)
+        {
+            // Başlangıçta mesaj kutusu göstermiyoruz; ilk mesajda zaten ayrıntılı uyarı çıkar.
+            durumLabel.Text = "Model listesi alınamadı: " + h.Message;
+        }
+        finally
+        {
+            _kodlaDegisiyor = false;
+            yenileButton.Enabled = _iptal is null;
+        }
+    }
+
+    private async void yenileButton_Click(object? sender, EventArgs e) => await ModelleriYukleAsync();
+
+    private void modelComboBox_SelectedIndexChanged(object? sender, EventArgs e)
+    {
+        if (_kodlaDegisiyor || modelComboBox.SelectedItem is not string ad || ad == _servis.Model) return;
+        _servis.Model = ad;
+        durumLabel.Text = $"Model değiştirildi: {ad} (sonraki mesajdan itibaren kullanılacak)";
+    }
+
+    // ---------------- Rol / sistem talimatı ----------------
+
+    private void rolComboBox_SelectedIndexChanged(object? sender, EventArgs e)
+    {
+        if (_kodlaDegisiyor) return;
+
+        if (rolComboBox.SelectedItem is BotRolu rol)
+        {
+            TalimatiUygula(rol.Talimat, rol.Ad);
+            _oncekiRolIndeksi = rolComboBox.SelectedIndex;
+            return;
+        }
+
+        // "Özel talimat…" seçildi: talimatı kullanıcıya yazdır.
+        string baslangic = _ozelTalimat.Length > 0 ? _ozelTalimat : _servis.Gecmis.SistemTalimati ?? "";
+        if (OzelTalimatSor(baslangic) is string yeni)
+        {
+            _ozelTalimat = yeni;
+            TalimatiUygula(yeni, "Özel");
+            _oncekiRolIndeksi = rolComboBox.SelectedIndex;
+        }
+        else
+        {
+            _kodlaDegisiyor = true;
+            rolComboBox.SelectedIndex = _oncekiRolIndeksi;
+            _kodlaDegisiyor = false;
+        }
+    }
+
+    private void talimatButton_Click(object? sender, EventArgs e)
+    {
+        string mevcut = _servis.Gecmis.SistemTalimati ?? "";
+        if (OzelTalimatSor(mevcut) is not string yeni || yeni == mevcut) return;
+
+        // Hazır bir rolün talimatı değiştirildiyse artık "Özel" sayılır.
+        _ozelTalimat = yeni;
+        _kodlaDegisiyor = true;
+        rolComboBox.SelectedItem = BotRolu.OzelRolAdi;
+        _kodlaDegisiyor = false;
+        _oncekiRolIndeksi = rolComboBox.SelectedIndex;
+        TalimatiUygula(yeni, "Özel");
+    }
+
+    /// <summary>Talimat penceresini açar; Tamam'a basılırsa yeni talimatı, Vazgeç'te null döndürür.</summary>
+    private string? OzelTalimatSor(string mevcut)
+    {
+        using var pencere = new TalimatForm(mevcut);
+        return pencere.ShowDialog(this) == DialogResult.OK ? pencere.Talimat : null;
+    }
+
+    private void TalimatiUygula(string talimat, string rolAdi)
+    {
+        _servis.Gecmis.SistemTalimati = talimat;
+        durumLabel.Text = $"Rol: {rolAdi} (sonraki mesajdan itibaren geçerli)";
+    }
+
+    // ---------------- Geçmişi temizleme ----------------
+
+    private void temizleButton_Click(object? sender, EventArgs e) => GecmisiTemizle(onaySor: true);
+
+    /// <summary>
+    /// Konuşma geçmişini siler: bot önceki mesajları artık hatırlamaz.
+    /// Sistem talimatı (rol) ve seçili model korunur.
+    /// </summary>
+    private void GecmisiTemizle(bool onaySor)
+    {
+        if (_iptal != null) return;
+        if (_servis.Gecmis.BosMu)
+        {
+            durumLabel.Text = "Geçmiş zaten boş.";
+            return;
+        }
+
+        if (onaySor && MessageBox.Show(this,
+                $"{_servis.Gecmis.MesajSayisi} mesajlık sohbet geçmişi silinsin mi?\n\nBot önceki mesajları artık hatırlamayacak.",
+                "Geçmişi Temizle", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+            return;
+
+        _servis.Gecmis.Temizle();
+        sohbetPaneli.SuspendLayout();
+        foreach (var balon in sohbetPaneli.Controls.OfType<MesajBalonu>().ToList())
+            BalonKaldir(balon);
+        sohbetPaneli.ResumeLayout();
+        KarsilamaBalonuEkle();
+        durumLabel.Text = "Sohbet geçmişi temizlendi.";
         mesajTextBox.Focus();
     }
 
@@ -61,6 +219,14 @@ public partial class AnaForm : Form
     {
         string metin = mesajTextBox.Text.Trim();
         if (metin.Length == 0 || _iptal != null) return;
+
+        // Komut: "/temizle" geçmişi siler, modele gönderilmez.
+        if (metin.Equals("/temizle", StringComparison.OrdinalIgnoreCase))
+        {
+            mesajTextBox.Clear();
+            GecmisiTemizle(onaySor: false);
+            return;
+        }
 
         mesajTextBox.Clear();
         var kullaniciBalonu = BalonEkle(new MesajBalonu(MesajRolu.Kullanici, metin, DateTime.Now));
@@ -137,6 +303,7 @@ public partial class AnaForm : Form
         gonderButton.Enabled = !calisiyor && mesajTextBox.Text.Trim().Length > 0;
         iptalButton.Enabled = calisiyor;
         ilerlemeBar.Visible = calisiyor;
+        foreach (ToolStripItem oge in aracCubugu.Items) oge.Enabled = !calisiyor;
         UseWaitCursor = false;
 
         if (calisiyor)

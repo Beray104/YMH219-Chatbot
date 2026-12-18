@@ -32,6 +32,16 @@ partial class AnaForm
         ilerlemeBar = new ToolStripProgressBar();
         modelLabel = new ToolStripStatusLabel();
         beklemeTimer = new System.Windows.Forms.Timer(components);
+        aracCubugu = new ToolStrip();
+        modelEtiketi = new ToolStripLabel();
+        modelComboBox = new ToolStripComboBox();
+        yenileButton = new ToolStripButton();
+        ayirici1 = new ToolStripSeparator();
+        rolEtiketi = new ToolStripLabel();
+        rolComboBox = new ToolStripComboBox();
+        talimatButton = new ToolStripButton();
+        temizleButton = new ToolStripButton();
+        aracCubugu.SuspendLayout();
         anaTablo.SuspendLayout();
         altTablo.SuspendLayout();
         butonPaneli.SuspendLayout();
@@ -174,14 +184,80 @@ partial class AnaForm
         beklemeTimer.Interval = 1000;
         beklemeTimer.Tick += beklemeTimer_Tick;
         //
+        // aracCubugu
+        //
+        aracCubugu.GripStyle = ToolStripGripStyle.Hidden;
+        aracCubugu.Items.AddRange(new ToolStripItem[] { modelEtiketi, modelComboBox, yenileButton, ayirici1, rolEtiketi, rolComboBox, talimatButton, temizleButton });
+        aracCubugu.Location = new Point(0, 0);
+        aracCubugu.Name = "aracCubugu";
+        aracCubugu.Padding = new Padding(6, 3, 6, 3);
+        aracCubugu.Size = new Size(820, 31);
+        aracCubugu.TabIndex = 2;
+        //
+        // modelEtiketi
+        //
+        modelEtiketi.Name = "modelEtiketi";
+        modelEtiketi.Text = "Model:";
+        //
+        // modelComboBox
+        //
+        modelComboBox.DropDownStyle = ComboBoxStyle.DropDownList;
+        modelComboBox.Name = "modelComboBox";
+        modelComboBox.Size = new Size(150, 25);
+        modelComboBox.ToolTipText = "Bilgisayarda indirilmiş Ollama modelleri";
+        modelComboBox.SelectedIndexChanged += modelComboBox_SelectedIndexChanged;
+        //
+        // yenileButton
+        //
+        yenileButton.DisplayStyle = ToolStripItemDisplayStyle.Text;
+        yenileButton.Name = "yenileButton";
+        yenileButton.Text = "⟳";
+        yenileButton.ToolTipText = "Model listesini yenile";
+        yenileButton.Click += yenileButton_Click;
+        //
+        // ayirici1
+        //
+        ayirici1.Name = "ayirici1";
+        //
+        // rolEtiketi
+        //
+        rolEtiketi.Name = "rolEtiketi";
+        rolEtiketi.Text = "Rol:";
+        //
+        // rolComboBox
+        //
+        rolComboBox.DropDownStyle = ComboBoxStyle.DropDownList;
+        rolComboBox.Name = "rolComboBox";
+        rolComboBox.Size = new Size(200, 25);
+        rolComboBox.ToolTipText = "Bota verilecek rol (sistem talimatı)";
+        rolComboBox.SelectedIndexChanged += rolComboBox_SelectedIndexChanged;
+        //
+        // talimatButton
+        //
+        talimatButton.DisplayStyle = ToolStripItemDisplayStyle.Text;
+        talimatButton.Name = "talimatButton";
+        talimatButton.Text = "✎ Talimat";
+        talimatButton.ToolTipText = "Sistem talimatını görüntüle / düzenle";
+        talimatButton.Click += talimatButton_Click;
+        //
+        // temizleButton
+        //
+        temizleButton.Alignment = ToolStripItemAlignment.Right;
+        temizleButton.DisplayStyle = ToolStripItemDisplayStyle.Text;
+        temizleButton.Name = "temizleButton";
+        temizleButton.Text = "🗑 Geçmişi Temizle";
+        temizleButton.ToolTipText = "Sohbet geçmişini temizle (veya mesaj kutusuna /temizle yazın)";
+        temizleButton.Click += temizleButton_Click;
+        //
         // AnaForm
         //
         AutoScaleDimensions = new SizeF(7F, 15F);
         AutoScaleMode = AutoScaleMode.Font;
-        ClientSize = new Size(820, 642);
+        ClientSize = new Size(820, 673);
         Controls.Add(anaTablo);
+        Controls.Add(aracCubugu);
         Controls.Add(statusStrip);
-        MinimumSize = new Size(520, 420);
+        MinimumSize = new Size(700, 450);
         Name = "AnaForm";
         StartPosition = FormStartPosition.CenterScreen;
         Text = "YMH219 Chatbot";
@@ -193,6 +269,8 @@ partial class AnaForm
         butonPaneli.ResumeLayout(false);
         statusStrip.ResumeLayout(false);
         statusStrip.PerformLayout();
+        aracCubugu.ResumeLayout(false);
+        aracCubugu.PerformLayout();
         ResumeLayout(false);
         PerformLayout();
     }
@@ -211,4 +289,13 @@ partial class AnaForm
     private ToolStripProgressBar ilerlemeBar;
     private ToolStripStatusLabel modelLabel;
     private System.Windows.Forms.Timer beklemeTimer;
+    private ToolStrip aracCubugu;
+    private ToolStripLabel modelEtiketi;
+    private ToolStripComboBox modelComboBox;
+    private ToolStripButton yenileButton;
+    private ToolStripSeparator ayirici1;
+    private ToolStripLabel rolEtiketi;
+    private ToolStripComboBox rolComboBox;
+    private ToolStripButton talimatButton;
+    private ToolStripButton temizleButton;
 }
