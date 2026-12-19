@@ -41,6 +41,8 @@ partial class AnaForm
         rolComboBox = new ToolStripComboBox();
         talimatButton = new ToolStripButton();
         temizleButton = new ToolStripButton();
+        kaydetButton = new ToolStripButton();
+        acButton = new ToolStripButton();
         aracCubugu.SuspendLayout();
         anaTablo.SuspendLayout();
         altTablo.SuspendLayout();
@@ -187,7 +189,7 @@ partial class AnaForm
         // aracCubugu
         //
         aracCubugu.GripStyle = ToolStripGripStyle.Hidden;
-        aracCubugu.Items.AddRange(new ToolStripItem[] { modelEtiketi, modelComboBox, yenileButton, ayirici1, rolEtiketi, rolComboBox, talimatButton, temizleButton });
+        aracCubugu.Items.AddRange(new ToolStripItem[] { modelEtiketi, modelComboBox, yenileButton, ayirici1, rolEtiketi, rolComboBox, talimatButton, temizleButton, kaydetButton, acButton });
         aracCubugu.Location = new Point(0, 0);
         aracCubugu.Name = "aracCubugu";
         aracCubugu.Padding = new Padding(6, 3, 6, 3);
@@ -249,15 +251,33 @@ partial class AnaForm
         temizleButton.ToolTipText = "Sohbet geçmişini temizle (veya mesaj kutusuna /temizle yazın)";
         temizleButton.Click += temizleButton_Click;
         //
+        // kaydetButton
+        //
+        kaydetButton.Alignment = ToolStripItemAlignment.Right;
+        kaydetButton.DisplayStyle = ToolStripItemDisplayStyle.Text;
+        kaydetButton.Name = "kaydetButton";
+        kaydetButton.Text = "💾 Kaydet";
+        kaydetButton.ToolTipText = "Sohbeti dosyaya kaydet (.json veya .txt)";
+        kaydetButton.Click += kaydetButton_Click;
+        //
+        // acButton
+        //
+        acButton.Alignment = ToolStripItemAlignment.Right;
+        acButton.DisplayStyle = ToolStripItemDisplayStyle.Text;
+        acButton.Name = "acButton";
+        acButton.Text = "📂 Aç";
+        acButton.ToolTipText = "Kaydedilmiş bir sohbeti aç (.json)";
+        acButton.Click += acButton_Click;
+        //
         // AnaForm
         //
         AutoScaleDimensions = new SizeF(7F, 15F);
         AutoScaleMode = AutoScaleMode.Font;
-        ClientSize = new Size(820, 673);
+        ClientSize = new Size(900, 673);
         Controls.Add(anaTablo);
         Controls.Add(aracCubugu);
         Controls.Add(statusStrip);
-        MinimumSize = new Size(700, 450);
+        MinimumSize = new Size(820, 450);
         Name = "AnaForm";
         StartPosition = FormStartPosition.CenterScreen;
         Text = "YMH219 Chatbot";
@@ -298,4 +318,6 @@ partial class AnaForm
     private ToolStripComboBox rolComboBox;
     private ToolStripButton talimatButton;
     private ToolStripButton temizleButton;
+    private ToolStripButton kaydetButton;
+    private ToolStripButton acButton;
 }

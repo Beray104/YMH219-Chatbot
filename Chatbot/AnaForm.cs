@@ -20,12 +20,15 @@ public partial class AnaForm : Form
     private string _ozelTalimat = "";
     // Kod içinden ComboBox doldurulurken SelectedIndexChanged olaylarını yok saymak için.
     private bool _kodlaDegisiyor;
+    // Komut satırında --ac ile verilen sohbet dosyası (açılışta yüklenir).
+    private readonly string? _acilacakDosya;
 
     public AnaForm(string[] argumanlar)
     {
         InitializeComponent();
 
-        // Komut satırı: --api <adres> --model <ad>  (ör. çevrimdışı hata testi için)
+        // Komut satırı: --api <adres> --model <ad> --ac <sohbet.json>
+        _acilacakDosya = ArgumanDegeri(argumanlar, "--ac");
         _servis = new ChatServisi(
             adres: ArgumanDegeri(argumanlar, "--api"),
             model: ArgumanDegeri(argumanlar, "--model"));
@@ -56,6 +59,19 @@ public partial class AnaForm : Form
         KarsilamaBalonuEkle();
         mesajTextBox.Focus();
         await ModelleriYukleAsync();
+
+        if (_acilacakDosya is not null)
+        {
+            try
+            {
+                SohbetiYukle(SohbetDosyasi.Yukle(_acilacakDosya), Path.GetFileName(_acilacakDosya));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                MessageBox.Show(this, "Sohbet açılamadı:\n" + ex.Message, "Sohbet Aç",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
     }
 
     /// <summary>Karşılama balonu yalnızca ekranda görünür; geçmişe eklenmez, modele gönderilmez.</summary>
@@ -192,12 +208,127 @@ public partial class AnaForm : Form
             return;
 
         _servis.Gecmis.Temizle();
+        EkraniGecmistenCiz();
+        durumLabel.Text = "Sohbet geçmişi temizlendi.";
+        mesajTextBox.Focus();
+    }
+
+    /// <summary>Bütün balonları siler ve geçmişteki mesajlardan yeniden oluşturur.</summary>
+    private void EkraniGecmistenCiz()
+    {
         sohbetPaneli.SuspendLayout();
         foreach (var balon in sohbetPaneli.Controls.OfType<MesajBalonu>().ToList())
             BalonKaldir(balon);
-        sohbetPaneli.ResumeLayout();
         KarsilamaBalonuEkle();
-        durumLabel.Text = "Sohbet geçmişi temizlendi.";
+        foreach (var mesaj in _servis.Gecmis.Mesajlar)
+            BalonEkle(MesajBalonu.Olustur(mesaj));
+        sohbetPaneli.ResumeLayout();
+        sohbetPaneli.AutoScrollPosition = new Point(0, sohbetPaneli.DisplayRectangle.Height);
+    }
+
+    // ---------------- Dosyaya kaydetme / dosyadan okuma ----------------
+
+    private void kaydetButton_Click(object? sender, EventArgs e)
+    {
+        if (_servis.Gecmis.BosMu)
+        {
+            MessageBox.Show(this, "Kaydedilecek mesaj yok. Önce bot ile sohbet edin.", "Sohbeti Kaydet",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        using var pencere = new SaveFileDialog
+        {
+            Title = "Sohbeti Kaydet",
+            Filter = SohbetDosyasi.KaydetFiltresi,
+            FileName = $"sohbet-{DateTime.Now:yyyy-MM-dd-HHmm}",
+            DefaultExt = "json",
+            AddExtension = true
+        };
+        if (pencere.ShowDialog(this) != DialogResult.OK) return;
+
+        try
+        {
+            SohbetDosyasi.Kaydet(pencere.FileName, _servis.Gecmis, _servis.Model);
+            durumLabel.Text = $"Sohbet kaydedildi: {Path.GetFileName(pencere.FileName)} ({_servis.Gecmis.MesajSayisi} mesaj)";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, "Dosya kaydedilemedi:\n" + ex.Message, "Sohbeti Kaydet",
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private void acButton_Click(object? sender, EventArgs e)
+    {
+        using var pencere = new OpenFileDialog
+        {
+            Title = "Sohbet Aç",
+            Filter = SohbetDosyasi.DosyaFiltresi
+        };
+        if (pencere.ShowDialog(this) != DialogResult.OK) return;
+
+        SohbetKaydi kayit;
+        try
+        {
+            kayit = SohbetDosyasi.Yukle(pencere.FileName);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            MessageBox.Show(this, "Sohbet açılamadı:\n" + ex.Message, "Sohbet Aç",
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return;
+        }
+
+        if (!_servis.Gecmis.BosMu && MessageBox.Show(this,
+                "Şu anki sohbet kapanacak ve dosyadaki sohbet yüklenecek. Devam edilsin mi?",
+                "Sohbet Aç", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+            return;
+
+        SohbetiYukle(kayit, Path.GetFileName(pencere.FileName));
+    }
+
+    /// <summary>Dosyadan okunan sohbeti geçmişe, rol listesine ve model seçimine uygular.</summary>
+    private void SohbetiYukle(SohbetKaydi kayit, string dosyaAdi)
+    {
+        _servis.Gecmis.Temizle();
+        foreach (var mesaj in kayit.Mesajlar)
+            _servis.Gecmis.Ekle(mesaj);
+
+        // Rol: talimat hazır rollerden biriyle aynıysa onu seç, değilse "Özel talimat".
+        string talimat = string.IsNullOrWhiteSpace(kayit.SistemTalimati) ? BotRolu.GenelAsistan.Talimat : kayit.SistemTalimati;
+        var hazirRol = BotRolu.HazirRoller.FirstOrDefault(r => r.Talimat == talimat);
+        _kodlaDegisiyor = true;
+        if (hazirRol is not null)
+        {
+            rolComboBox.SelectedItem = hazirRol;
+        }
+        else
+        {
+            _ozelTalimat = talimat;
+            rolComboBox.SelectedItem = BotRolu.OzelRolAdi;
+        }
+        _oncekiRolIndeksi = rolComboBox.SelectedIndex;
+        _servis.Gecmis.SistemTalimati = talimat;
+
+        // Model: dosyadaki model bu bilgisayarda varsa seçilir, yoksa mevcut model kullanılır.
+        string modelNotu = "";
+        if (!string.IsNullOrWhiteSpace(kayit.Model) && kayit.Model != _servis.Model)
+        {
+            if (modelComboBox.Items.Contains(kayit.Model))
+            {
+                modelComboBox.SelectedItem = kayit.Model;
+                _servis.Model = kayit.Model;
+            }
+            else
+            {
+                modelNotu = $"  ·  '{kayit.Model}' bu bilgisayarda yok, {_servis.Model} ile devam ediliyor";
+            }
+        }
+        _kodlaDegisiyor = false;
+
+        EkraniGecmistenCiz();
+        durumLabel.Text = $"Sohbet açıldı: {dosyaAdi} ({kayit.Mesajlar.Count} mesaj){modelNotu}";
         mesajTextBox.Focus();
     }
 
