@@ -68,6 +68,7 @@ partial class AnaForm
         // sohbetPaneli
         //
         sohbetPaneli.AutoScroll = true;
+        sohbetPaneli.AutoScrollMargin = new Size(0, 12);
         sohbetPaneli.BackColor = Color.FromArgb(240, 242, 245);
         sohbetPaneli.Dock = DockStyle.Fill;
         sohbetPaneli.FlowDirection = FlowDirection.TopDown;

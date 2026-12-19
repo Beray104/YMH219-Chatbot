@@ -223,7 +223,7 @@ public partial class AnaForm : Form
         foreach (var mesaj in _servis.Gecmis.Mesajlar)
             BalonEkle(MesajBalonu.Olustur(mesaj));
         sohbetPaneli.ResumeLayout();
-        sohbetPaneli.AutoScrollPosition = new Point(0, sohbetPaneli.DisplayRectangle.Height);
+        EnAltaKaydir();
     }
 
     // ---------------- Dosyaya kaydetme / dosyadan okuma ----------------
@@ -463,9 +463,21 @@ public partial class AnaForm : Form
     {
         balon.Yerlestir(BalonGenisligi);
         sohbetPaneli.Controls.Add(balon);
-        // En alta kaydır ki son mesaj alt boşluğuyla birlikte tamamen görünsün.
-        sohbetPaneli.AutoScrollPosition = new Point(0, sohbetPaneli.DisplayRectangle.Height);
+        EnAltaKaydir();
         return balon;
+    }
+
+    /// <summary>Son balonu görünür alana getirir (yeni mesaj gelince sohbet aşağı kayar).</summary>
+    private void EnAltaKaydir()
+    {
+        if (sohbetPaneli.Controls.Count == 0) return;
+        sohbetPaneli.PerformLayout();
+        sohbetPaneli.ScrollControlIntoView(sohbetPaneli.Controls[sohbetPaneli.Controls.Count - 1]);
+
+        // Son balonun alt boşluğu da görünsün diye kaydırma çubuğunu tam en alta getir.
+        var kaydirma = sohbetPaneli.VerticalScroll;
+        if (kaydirma.Visible)
+            sohbetPaneli.AutoScrollPosition = new Point(0, Math.Max(0, kaydirma.Maximum - kaydirma.LargeChange + 1));
     }
 
     private void BalonKaldir(MesajBalonu balon)
